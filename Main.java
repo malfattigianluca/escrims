@@ -1,6 +1,10 @@
 import escrims.controller.ScrimmageController;
+import escrims.domain.BusquedaScrimmage;
+import escrims.domain.AlertaScrimmage;
 import escrims.domain.Equipo;
+import escrims.domain.Estadistica;
 import escrims.domain.FormatoJuego;
+import escrims.domain.ReporteConducta;
 import escrims.domain.Juego;
 import escrims.domain.Rango;
 import escrims.domain.RangoPermitido;
@@ -16,6 +20,7 @@ import escrims.domain.strategy.MatchmakingLatenciaStrategy;
 import escrims.domain.strategy.MatchmakingRangoStrategy;
 import escrims.domain.strategy.MatchmakingStrategy;
 import escrims.facade.ScrimmageFacade;
+import escrims.notification.AlertaScrimmageObserver;
 import escrims.notification.NotificacionObserver;
 import escrims.notification.NotificacionService;
 import escrims.notification.factory.DevNotifierFactory;
@@ -31,9 +36,10 @@ import java.util.Scanner;
 public class Main {
 
     // ── Infraestructura ───────────────────────────────────────────────────────
-    static ScrimmageController controller;
-    static MatchmakingService   matchmakingService;
-    static GestorDeAcciones     gestor;
+    static ScrimmageController     controller;
+    static MatchmakingService      matchmakingService;
+    static GestorDeAcciones        gestor;
+    static AlertaScrimmageObserver alertaObserver;
 
     // ── Datos del dominio ─────────────────────────────────────────────────────
     static List<Usuario>   usuarios   = new ArrayList<Usuario>();
@@ -89,7 +95,9 @@ public class Main {
         NotificacionService   notifSvc    = new NotificacionService(factory);
         DomainEventBus        eventBus    = new DomainEventBus();
         NotificacionObserver  observer    = new NotificacionObserver(notifSvc);
+        alertaObserver                    = new AlertaScrimmageObserver();
         eventBus.agregarObserver(observer);
+        eventBus.agregarObserver(alertaObserver);
 
         ScrimmageService          scrimmSvc = new ScrimmageService(eventBus);
         matchmakingService                  = new MatchmakingService(new MatchmakingRangoStrategy());
@@ -263,6 +271,12 @@ public class Main {
         System.out.println("  COMMANDS");
         System.out.println("  13. Swap de jugadores entre equipos      [COMMAND]");
         System.out.println("  14. Deshacer ultima accion               [COMMAND]");
+        System.out.println("  ALERTAS / REPORTES / SCHEDULER");
+        System.out.println("  19. Iniciar scrimmages programados       [SCHEDULER]");
+        System.out.println("  20. Registrar alerta de scrimmage        [OBSERVER]");
+        System.out.println("  21. Listar alertas activas");
+        System.out.println("  22. Reportar conducta de jugador         [REPORTE]");
+        System.out.println("  23. Ver reportes y sancionar");
         System.out.println("  DEMOS AUTOMATICOS");
         System.out.println("  15. Demo: Flujo completo de scrimmage    [STATE+OBSERVER]");
         System.out.println("  16. Demo: Error de estado y cancelacion  [STATE]");
@@ -293,6 +307,11 @@ public class Main {
                 case 16: demo2CancelacionEstado(sc);    break;
                 case 17: demo3Matchmaking(sc);          break;
                 case 18: demo4Comando(sc);              break;
+                case 19: iniciarProgramados();          break;
+                case 20: registrarAlerta(sc);           break;
+                case 21: listarAlertas();               break;
+                case 22: reportarConducta(sc);          break;
+                case 23: verReportes(sc);               break;
                 case 0:  return false;
                 default: System.out.println("Opcion invalida.");
             }
@@ -388,6 +407,19 @@ public class Main {
                 System.out.println("    " + e.getNombre() + " (" + jug.size()
                     + "/" + e.getCapacidadMaxima() + "): "
                     + (jug.isEmpty() ? "(vacio)" : jug.toString()));
+            }
+        }
+        List<Estadistica> stats = controller.obtenerEstadisticas(s.getId());
+        if (!stats.isEmpty()) {
+            System.out.println("  Estadisticas:");
+            System.out.printf("    %-15s %5s %5s %5s %7s %s%n",
+                "Jugador", "K", "A", "D", "KDA", "");
+            System.out.println("    " + "-".repeat(42));
+            for (Estadistica st : stats) {
+                System.out.printf("    %-15s %5d %5d %5d %7.2f %s%n",
+                    st.getUsuario().getUsername(),
+                    st.getKills(), st.getAssists(), st.getDeaths(),
+                    st.calcularKDA(), st.isMvp() ? "★MVP" : "");
             }
         }
     }
@@ -698,6 +730,135 @@ public class Main {
         System.out.println("=".repeat(60));
     }
 
+    // ── Alertas / Reportes / Scheduler ───────────────────────────────────────
+
+    static void iniciarProgramados() {
+        controller.iniciarScrimmagesProgramados();
+    }
+
+    static void registrarAlerta(Scanner sc) {
+        sep("REGISTRAR ALERTA DE SCRIMMAGE");
+        listarUsuarios();
+        Usuario u = seleccionarUsuario(sc);
+        if (u == null) return;
+
+        System.out.println("  Juego:   1=CS2   2=Valorant");
+        Juego juego = leerInt(sc, "  -> ") == 2 ? valorant : cs2;
+
+        System.out.println("  Region:  1=Sudamerica   2=Norteamerica");
+        Region region = leerInt(sc, "  -> ") == 2 ? norteamerica : sudamerica;
+
+        System.out.println("  Rango minimo: 1=Hierro  2=Plata  3=Oro  4=Platino  5=Diamante  6=Radiant");
+        Rango rMin = elegirRango(leerInt(sc, "  -> "));
+        System.out.println("  Rango maximo: 1=Hierro  2=Plata  3=Oro  4=Platino  5=Diamante  6=Radiant");
+        Rango rMax = elegirRango(leerInt(sc, "  -> "));
+
+        int latMax = leerInt(sc, "  Latencia maxima (ms): ");
+
+        BusquedaScrimmage busqueda = new BusquedaScrimmage(
+            (long)(alertaObserver.getAlertas().size() + 1),
+            u, juego, f2v2, region, rMin, rMax, latMax
+        );
+        AlertaScrimmage alerta = new AlertaScrimmage(u, busqueda);
+        alertaObserver.registrarAlerta(alerta);
+        System.out.println("Alerta #" + alerta.getId() + " registrada.");
+        System.out.println("Se activará cuando se cree un scrimmage de "
+            + juego.getNombre() + " en " + region.getNombre()
+            + " (rango " + rMin.getNombre() + "-" + rMax.getNombre() + ").");
+    }
+
+    static void listarAlertas() {
+        List<AlertaScrimmage> alertas = alertaObserver.getAlertas();
+        sep("ALERTAS ACTIVAS (" + alertas.size() + ")");
+        if (alertas.isEmpty()) {
+            System.out.println("  No hay alertas registradas.");
+            return;
+        }
+        System.out.printf("  %-4s %-15s %-10s %-14s %-12s %-12s %-8s%n",
+            "#", "Usuario", "Juego", "Region", "Rango min", "Rango max", "Activa");
+        System.out.println("  " + "-".repeat(75));
+        for (AlertaScrimmage a : alertas) {
+            BusquedaScrimmage b = a.getBusqueda();
+            System.out.printf("  %-4d %-15s %-10s %-14s %-12s %-12s %-8s%n",
+                a.getId(), a.getUsuario().getUsername(),
+                b.getJuego().getNombre(), b.getRegion().getNombre(),
+                b.getRangoMin().getNombre(), b.getRangoMax().getNombre(),
+                a.isActiva() ? "SI" : "NO");
+        }
+    }
+
+    static void reportarConducta(Scanner sc) {
+        sep("REPORTAR CONDUCTA");
+        listarScrimmages();
+        Scrimmage s = seleccionarScrimmage(sc);
+        if (s == null) return;
+
+        List<Usuario> jugadores = s.obtenerTodosLosJugadores();
+        if (jugadores.isEmpty()) {
+            System.out.println("El scrimmage no tiene jugadores.");
+            return;
+        }
+
+        System.out.println("  Jugadores del scrimmage:");
+        for (int i = 0; i < jugadores.size(); i++) {
+            System.out.println("  " + (i + 1) + ". " + jugadores.get(i).getUsername());
+        }
+
+        int idxR = leerInt(sc, "  Reportante (#): ") - 1;
+        int idxD = leerInt(sc, "  Reportado  (#): ") - 1;
+        if (idxR < 0 || idxR >= jugadores.size() || idxD < 0 || idxD >= jugadores.size()) {
+            System.out.println("Indice invalido.");
+            return;
+        }
+        if (idxR == idxD) {
+            System.out.println("Un usuario no puede reportarse a si mismo.");
+            return;
+        }
+
+        ReporteConducta reporte = controller.reportar(
+            s.getId(), jugadores.get(idxR), jugadores.get(idxD)
+        );
+        System.out.println("Reporte #" + reporte.getId() + " creado | Estado: "
+            + reporte.getEstado());
+    }
+
+    static void verReportes(Scanner sc) {
+        List<ReporteConducta> reportes = controller.obtenerReportes();
+        sep("REPORTES DE CONDUCTA (" + reportes.size() + ")");
+        if (reportes.isEmpty()) {
+            System.out.println("  No hay reportes registrados.");
+            return;
+        }
+        for (ReporteConducta r : reportes) {
+            System.out.printf("  #%-3d  %s → %s  |  Estado: %s%n",
+                r.getId(), r.getReportante().getUsername(),
+                r.getReportado().getUsername(), r.getEstado());
+        }
+        System.out.println("\n  Opciones:");
+        System.out.println("   1. Aprobar reporte y aplicar sancion (strike)");
+        System.out.println("   2. Rechazar reporte");
+        System.out.println("   0. Volver");
+        int op = leerInt(sc, "  -> ");
+        if (op == 0) return;
+
+        int idx = leerInt(sc, "  Numero de reporte (#): ") - 1;
+        if (idx < 0 || idx >= reportes.size()) {
+            System.out.println("Indice invalido.");
+            return;
+        }
+        ReporteConducta r = reportes.get(idx);
+        if (op == 1) {
+            r.aprobar();
+            r.aplicarSancion("Strike registrado por conducta inapropiada");
+            System.out.println("Reporte aprobado. Strike aplicado a "
+                + r.getReportado().getUsername()
+                + " | TF actual: " + r.getReportado().getReputacion().getTrustFactor());
+        } else if (op == 2) {
+            r.rechazar();
+            System.out.println("Reporte rechazado.");
+        }
+    }
+
     // ── Demos automáticos ─────────────────────────────────────────────────────
 
     static void demo1FlujoCicloVida(Scanner sc) {
@@ -815,8 +976,26 @@ public class Main {
             System.out.println("  LobbyArmadoState no implementa iniciar() → hereda la excepcion.");
         }
 
-        paso(6, "INTENTAR POSTULARSE DOS VECES al mismo scrim  →  debe fallar");
+        paso(6, "Validaciones del State Postulacion — tres rechazos distintos:");
         pausa(sc);
+
+        System.out.println("  6a) Ghost (no verificado) intenta postularse → Pendiente → Rechazada");
+        Usuario ghost = usuarios.get(14); // Ghost, no verificado
+        try {
+            controller.postularse(s.getId(), ghost, rifleCS2);
+        } catch (RuntimeException e) {
+            System.out.println("  [ERROR ESPERADO] " + e.getMessage());
+        }
+
+        System.out.println("\n  6b) ValoQueen (Valorant) intenta unirse a scrim CS2 → Pendiente → Rechazada");
+        Usuario vq = usuarios.get(7); // ValoQueen, Valorant
+        try {
+            controller.postularse(s.getId(), vq, rifleCS2);
+        } catch (RuntimeException e) {
+            System.out.println("  [ERROR ESPERADO] " + e.getMessage());
+        }
+
+        System.out.println("\n  6c) ThunderX intenta inscribirse dos veces → Pendiente → Rechazada");
         try {
             controller.postularse(s.getId(), creador, rifleCS2);
         } catch (RuntimeException e) {

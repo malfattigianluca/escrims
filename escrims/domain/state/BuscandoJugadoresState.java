@@ -22,10 +22,12 @@ public class BuscandoJugadoresState extends AbstractScrimmageState {
                 + " ya está inscrito en el scrimmage #" + scrimmage.getId());
         }
 
-        // Crear y registrar la postulacion
+        // Crear postulacion (Pendiente) y aceptarla — loguea la transición de Estado
         long idPost = scrimmage.getPostulaciones().size() + 1;
         Postulacion postulacion = new Postulacion(Long.valueOf(idPost), usuario, scrimmage, rol);
         postulacion.aceptar();
+        System.out.println("[POSTULACION] " + usuario.getUsername()
+            + ": Pendiente → Aceptada");
         scrimmage.agregarPostulacion(postulacion);
 
         // Distribuir al primer equipo con cupo
