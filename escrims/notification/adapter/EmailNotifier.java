@@ -22,7 +22,7 @@ public class EmailNotifier implements Notifier {
     public void enviar(Notificacion notificacion) {
         System.out.println("[ADAPTER] EmailNotifier procesando...");
         emailCliente.enviarEmail(
-            notificacion.getDestinatario().getUsername(),
+            notificacion.getDestinatario().getEmail(),
             "eScrims - Notificación",
             notificacion.getMensaje()
         );

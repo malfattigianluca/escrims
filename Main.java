@@ -153,42 +153,42 @@ public class Main {
 
         // ── Usuarios ──────────────────────────────────────────────────────────
         // 1. Organizador (crea scrimmages)
-        Usuario org = mkUsuario(1L,  "organizador",   "org@escrims.com",   cs2,     platino, 30,  true);
+        Usuario org = mkUsuario(1L,  "organizador",   "malfattigianluca7+org@gmail.com",      cs2,     platino, 30,  true);
 
         // 2-7. Jugadores de CS2 (verificados, buena reputacion)
-        Usuario u2  = mkUsuario(2L,  "AlphaWolf",     "alpha@escrims.com", cs2,     oro,     45,  true);
-        Usuario u3  = mkUsuario(3L,  "NightStar",     "night@escrims.com", cs2,     platino, 60,  true);
-        Usuario u4  = mkUsuario(4L,  "ZeroHour",      "zero@escrims.com",  cs2,     oro,     35,  true);
-        Usuario u5  = mkUsuario(5L,  "IceBreaker",    "ice@escrims.com",   cs2,     plata,   80,  true);
-        Usuario u6  = mkUsuario(6L,  "ThunderX",      "thunder@escrims.com",cs2,    oro,     55,  true);
-        Usuario u7  = mkUsuario(7L,  "CrimsonK",      "crimson@escrims.com",cs2,    platino, 40,  true);
+        Usuario u2  = mkUsuario(2L,  "AlphaWolf",     "malfattigianluca7+alpha@gmail.com",    cs2,     oro,     45,  true);
+        Usuario u3  = mkUsuario(3L,  "NightStar",     "malfattigianluca7+night@gmail.com",    cs2,     platino, 60,  true);
+        Usuario u4  = mkUsuario(4L,  "ZeroHour",      "malfattigianluca7+zero@gmail.com",     cs2,     oro,     35,  true);
+        Usuario u5  = mkUsuario(5L,  "IceBreaker",    "malfattigianluca7+ice@gmail.com",      cs2,     plata,   80,  true);
+        Usuario u6  = mkUsuario(6L,  "ThunderX",      "malfattigianluca7+thunder@gmail.com",  cs2,     oro,     55,  true);
+        Usuario u7  = mkUsuario(7L,  "CrimsonK",      "malfattigianluca7+crimson@gmail.com",  cs2,     platino, 40,  true);
 
         // 8-10. Jugadores de Valorant (verificados, buena reputacion)
-        Usuario u8  = mkUsuario(8L,  "ValoQueen",     "vq@escrims.com",    valorant, platino, 50, true);
-        Usuario u9  = mkUsuario(9L,  "EchoStrike",    "echo@escrims.com",  valorant, diamante,70, true);
-        Usuario u10 = mkUsuario(10L, "ShadowVal",     "shadow@escrims.com",valorant, oro,     45, true);
+        Usuario u8  = mkUsuario(8L,  "ValoQueen",     "malfattigianluca7+vq@gmail.com",       valorant, platino, 50, true);
+        Usuario u9  = mkUsuario(9L,  "EchoStrike",    "malfattigianluca7+echo@gmail.com",     valorant, diamante,70, true);
+        Usuario u10 = mkUsuario(10L, "ShadowVal",     "malfattigianluca7+shadow@gmail.com",   valorant, oro,     45, true);
 
         // 11. Jugador CS2 con rango Diamante (fuera de rango en scrimmages Plata-Platino)
-        Usuario rankOutlier = mkUsuario(11L, "GodTier",   "god@escrims.com",   cs2, diamante, 40, true);
+        Usuario rankOutlier = mkUsuario(11L, "GodTier",   "malfattigianluca7+god@gmail.com",    cs2, diamante, 40, true);
 
         // 12. Jugador CS2 con alta latencia (falla filtro de latencia)
-        Usuario lagg = mkUsuario(12L, "LaggingGuy", "lagg@escrims.com",    cs2, oro,   250, true);
+        Usuario lagg = mkUsuario(12L, "LaggingGuy", "malfattigianluca7+lagg@gmail.com",   cs2, oro,   250, true);
 
         // 13. Jugador CS2 con strikes (TrustFactor MEDIO tras 3 strikes)
-        Usuario tilted = mkUsuario(13L, "TiltedPlayer", "tilted@escrims.com", cs2, oro, 60, true);
+        Usuario tilted = mkUsuario(13L, "TiltedPlayer", "malfattigianluca7+tilted@gmail.com", cs2, oro, 60, true);
         tilted.getReputacion().registrarStrike();
         tilted.getReputacion().registrarStrike();
         tilted.getReputacion().registrarStrike();
 
         // 14. Jugador con TrustFactor BAJO (4 strikes → excluido por HistorialStrategy)
-        Usuario toxic = mkUsuario(14L, "ToxicUser",  "toxic@escrims.com",  cs2, oro,  60, true);
+        Usuario toxic = mkUsuario(14L, "ToxicUser",  "malfattigianluca7+toxic@gmail.com",  cs2, oro,  60, true);
         toxic.getReputacion().registrarStrike();
         toxic.getReputacion().registrarStrike();
         toxic.getReputacion().registrarStrike();
         toxic.getReputacion().registrarStrike();
 
         // 15. Usuario sin verificar (no puede postularse)
-        Usuario ghost = new Usuario(15L, "Ghost", "ghost@escrims.com");
+        Usuario ghost = new Usuario(15L, "Ghost", "malfattigianluca7+ghost@gmail.com");
         ghost.getPerfil().setJuegoPrincipal(cs2);
         ghost.getPerfil().actualizarRango(cs2, oro);
         ghost.getPerfil().actualizarLatenciaPromedio(50);
