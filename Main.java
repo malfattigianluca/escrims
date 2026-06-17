@@ -11,8 +11,10 @@ import escrims.domain.Usuario;
 import escrims.domain.command.GestorDeAcciones;
 import escrims.domain.command.SwapJugadoresCommand;
 import escrims.domain.event.DomainEventBus;
+import escrims.domain.strategy.MatchmakingHistorialStrategy;
 import escrims.domain.strategy.MatchmakingLatenciaStrategy;
 import escrims.domain.strategy.MatchmakingRangoStrategy;
+import escrims.domain.strategy.MatchmakingStrategy;
 import escrims.facade.ScrimmageFacade;
 import escrims.notification.NotificacionObserver;
 import escrims.notification.NotificacionService;
@@ -20,201 +22,624 @@ import escrims.notification.factory.DevNotifierFactory;
 import escrims.service.MatchmakingService;
 import escrims.service.ScrimmageSchedulerService;
 import escrims.service.ScrimmageService;
+
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Scanner;
 
 public class Main {
 
+    // ── Infraestructura ───────────────────────────────────────────────────────
+    static ScrimmageController controller;
+    static MatchmakingService   matchmakingService;
+    static GestorDeAcciones     gestor;
+
+    // ── Datos del dominio ─────────────────────────────────────────────────────
+    static List<Usuario>   usuarios   = new ArrayList<Usuario>();
+    static List<Scrimmage> scrimmages = new ArrayList<Scrimmage>();
+
+    static Juego  cs2;
+    static Juego  valorant;
+    static Region sudamerica;
+    static Region norteamerica;
+
+    static FormatoJuego f1v1;
+    static FormatoJuego f2v2;
+    static FormatoJuego f3v3;
+    static FormatoJuego f5v5;
+
+    static Rango hierro;
+    static Rango plata;
+    static Rango oro;
+    static Rango platino;
+    static Rango diamante;
+    static Rango radiant;
+
+    static Rol rifleCS2;
+    static Rol soporteCS2;
+    static Rol sniperCS2;
+    static Rol duelistVal;
+    static Rol controllerVal;
+    static Rol initiatorVal;
+
+    // ═════════════════════════════════════════════════════════════════════════
     public static void main(String[] args) {
+        sep("eScrims — Organizador de Scrimmages Competitivos");
+        inicializarInfraestructura();
+        cargarDataset();
+        sep("Sistema listo | " + usuarios.size() + " usuarios | "
+            + scrimmages.size() + " scrimmages cargados");
 
-        separador("SETUP — Datos del dominio");
-
-        // Juego y región
-        Juego  cs2        = new Juego(1L, "CS2");
-        Region sudamerica = new Region(1L, "Sudamérica", "SA", "sa.escrims.com");
-
-        // Formato 3v3: 3 jugadores por equipo, 2 equipos = 6 cupos
-        FormatoJuego formato3v3 = new FormatoJuego(1L, "3v3", 3, 2);
-
-        // Rangos
-        Rango plata   = new Rango(1L, "Plata",   0,    999);
-        Rango oro     = new Rango(2L, "Oro",   1000,  1999);
-        Rango platino = new Rango(3L, "Platino", 2000, 2999);
-        RangoPermitido rangoPermitido = new RangoPermitido(plata, platino);
-
-        // Roles
-        Rol rifle   = new Rol(1L, "Rifle",   cs2);
-        Rol soporte = new Rol(2L, "Soporte", cs2);
-
-        // Organizador (no juega, solo crea el scrimmage)
-        Usuario organizador = new Usuario(1L, "organizador", "org@escrims.com");
-        organizador.verificarEmail();
-
-        // 6 jugadores verificados con rango Oro en CS2 y latencia 40 ms
-        List<Usuario> jugadores = new ArrayList<Usuario>();
-        for (int i = 1; i <= 6; i++) {
-            Usuario u = new Usuario(Long.valueOf(i + 1),
-                                    "jugador" + i,
-                                    "jugador" + i + "@escrims.com");
-            u.verificarEmail();
-            u.getPerfil().setJuegoPrincipal(cs2);
-            u.getPerfil().actualizarRango(cs2, oro);
-            u.getPerfil().actualizarLatenciaPromedio(40);
-            jugadores.add(u);
+        Scanner sc = new Scanner(System.in);
+        boolean activo = true;
+        while (activo) {
+            mostrarMenu();
+            int op = leerInt(sc, "Opcion: ");
+            System.out.println();
+            activo = ejecutarOpcion(op, sc);
         }
-
-        // ── Infraestructura ──────────────────────────────────────────────────────
-        separador("SETUP — Infraestructura");
-
-        DevNotifierFactory      factory             = new DevNotifierFactory();
-        NotificacionService     notificacionService = new NotificacionService(factory);
-        DomainEventBus          eventBus            = new DomainEventBus();
-        NotificacionObserver    observer            = new NotificacionObserver(notificacionService);
-        eventBus.agregarObserver(observer);
-
-        ScrimmageService        scrimmageService    = new ScrimmageService(eventBus);
-        MatchmakingService      matchmakingService  = new MatchmakingService(
-                                                          new MatchmakingRangoStrategy());
-        ScrimmageSchedulerService schedulerService  = new ScrimmageSchedulerService(
-                                                          scrimmageService);
-        GestorDeAcciones        gestor              = new GestorDeAcciones();
-
-        ScrimmageFacade facade = new ScrimmageFacade(
-            scrimmageService, matchmakingService,
-            notificacionService, schedulerService, gestor
-        );
-        ScrimmageController controller = new ScrimmageController(facade);
-
-        // ════════════════════════════════════════════════════════════════════════
-        separador("DEMO 1: Crear scrimmage");
-
-        Scrimmage scrimmage = controller.crearScrimmage(
-            6, formato3v3, sudamerica, 100,
-            LocalDateTime.now().plusHours(2), 60,
-            cs2, rangoPermitido, organizador
-        );
-        System.out.println("Estado actual: " + scrimmage.obtenerEstado().obtenerNombre());
-
-        // ════════════════════════════════════════════════════════════════════════
-        separador("DEMO 2: Postulaciones (6 usuarios)");
-        // Al 6to postulante el lobby se completa → STATE → OBSERVER → ADAPTER
-
-        for (int i = 0; i < 6; i++) {
-            Rol rolElegido = (i % 2 == 0) ? rifle : soporte;
-            controller.postularse(scrimmage.getId(), jugadores.get(i), rolElegido);
-        }
-        System.out.println("Estado actual: " + scrimmage.obtenerEstado().obtenerNombre());
-        System.out.println("Jugadores en scrimmage: " + scrimmage.obtenerCantidadJugadores());
-
-        // ════════════════════════════════════════════════════════════════════════
-        separador("DEMO 3: Confirmaciones");
-        // Al último jugador el estado pasa a Confirmado
-
-        for (Usuario jugador : jugadores) {
-            controller.confirmarParticipacion(scrimmage.getId(), jugador);
-        }
-        System.out.println("Estado actual: " + scrimmage.obtenerEstado().obtenerNombre());
-
-        // ════════════════════════════════════════════════════════════════════════
-        separador("DEMO 4: Command — Swap de jugadores");
-
-        List<Equipo> equipos   = scrimmage.getEquipos();
-        Equipo       equipoAzul = equipos.get(0);  // Equipo AZUL
-        Equipo       equipoRojo = equipos.get(1);  // Equipo ROJO
-
-        Usuario jugadorAzul = equipoAzul.obtenerJugadores().get(0);
-        Usuario jugadorRojo = equipoRojo.obtenerJugadores().get(0);
-
-        System.out.println("Antes del swap:");
-        System.out.println("  " + equipoAzul.getNombre() + ": " + equipoAzul.obtenerJugadores());
-        System.out.println("  " + equipoRojo.getNombre() + ": " + equipoRojo.obtenerJugadores());
-
-        SwapJugadoresCommand swap = new SwapJugadoresCommand(
-            jugadorAzul, jugadorRojo, equipoAzul, equipoRojo
-        );
-        controller.ejecutarAccion(swap, scrimmage);
-
-        System.out.println("Después del swap:");
-        System.out.println("  " + equipoAzul.getNombre() + ": " + equipoAzul.obtenerJugadores());
-        System.out.println("  " + equipoRojo.getNombre() + ": " + equipoRojo.obtenerJugadores());
-
-        System.out.println("¿Puede deshacer? " + gestor.puedeDeshacer());
-        controller.deshacerAccion(scrimmage);
-
-        System.out.println("Después del undo:");
-        System.out.println("  " + equipoAzul.getNombre() + ": " + equipoAzul.obtenerJugadores());
-        System.out.println("  " + equipoRojo.getNombre() + ": " + equipoRojo.obtenerJugadores());
-
-        // ════════════════════════════════════════════════════════════════════════
-        separador("DEMO 5: Iniciar scrimmage");
-
-        controller.iniciarScrimmage(scrimmage.getId());
-        System.out.println("Estado actual: " + scrimmage.obtenerEstado().obtenerNombre());
-
-        // ════════════════════════════════════════════════════════════════════════
-        separador("DEMO 6: Finalizar scrimmage");
-
-        controller.finalizarScrimmage(scrimmage.getId());
-        System.out.println("Estado actual: " + scrimmage.obtenerEstado().obtenerNombre());
-
-        // ════════════════════════════════════════════════════════════════════════
-        separador("DEMO 7: Cambio de estrategia de matchmaking");
-
-        matchmakingService.cambiarEstrategia(new MatchmakingLatenciaStrategy());
-        List<Usuario> aptos = matchmakingService.emparejar(jugadores, scrimmage);
-        System.out.println("Jugadores aptos según nueva estrategia: " + aptos.size());
-
-        // ════════════════════════════════════════════════════════════════════════
-        separador("DEMO 8: Strategy filtra candidato no apto");
-
-        // Candidato con rango Bronce (fuera del rango permitido Plata-Platino)
-        // y latencia 200 ms (supera el latenciaMax de 100 ms del scrimmage)
-        Rango bronce = new Rango(4L, "Bronce", 0, 499);
-        Usuario noApto = new Usuario(99L, "noApto", "noapto@escrims.com");
-        noApto.verificarEmail();
-        noApto.getPerfil().setJuegoPrincipal(cs2);
-        noApto.getPerfil().actualizarRango(cs2, bronce);
-        noApto.getPerfil().actualizarLatenciaPromedio(200);
-
-        // Lista mixta: 6 jugadores originales + 1 no apto = 7 candidatos
-        List<Usuario> candidatosMixtos = new ArrayList<Usuario>(jugadores);
-        candidatosMixtos.add(noApto);
-        System.out.println("Candidatos totales: " + candidatosMixtos.size()
-                           + " (6 aptos + 1 no apto)");
-        System.out.println("  No apto -> rango: " + bronce.getNombre()
-                           + ", latencia: " + noApto.getPerfil().getLatenciaPromedio() + " ms");
-
-        // Rango permitido del scrimmage: Plata (0-999) a Platino (2000-2999)
-        // Bronce (0-499): valorMMRMax=499 <= 2999 pero valorMMRMin=0 >= 0 => SI entra...
-        // Espera: Bronce tiene MMR 0-499. Plata tiene MMR 0-999.
-        // estaDentroDelRango(plata, platino): 0 >= 0 && 499 <= 2999 => true
-        // Para diferenciarlo claramente usamos rango Diamante (fuera por arriba)
-        Rango diamante = new Rango(5L, "Diamante", 3000, 3999);
-        noApto.getPerfil().actualizarRango(cs2, diamante);
-        System.out.println("  (ajustado a Diamante 3000-3999 para quedar fuera del rango)");
-
-        System.out.println("\n-- MatchmakingRangoStrategy --");
-        matchmakingService.cambiarEstrategia(new MatchmakingRangoStrategy());
-        List<Usuario> aptosRango = matchmakingService.emparejar(candidatosMixtos, scrimmage);
-        System.out.println("  Entraron: " + aptosRango.size()
-                           + " | Excluidos: " + (candidatosMixtos.size() - aptosRango.size()));
-        System.out.println("  noApto incluido: " + aptosRango.contains(noApto));
-
-        System.out.println("\n-- MatchmakingLatenciaStrategy --");
-        // Restablecer rango a oro para que solo falle por latencia
-        noApto.getPerfil().actualizarRango(cs2, oro);
-        System.out.println("  (rango de noApto restablecido a Oro, solo falla por latencia 200ms)");
-        matchmakingService.cambiarEstrategia(new MatchmakingLatenciaStrategy());
-        List<Usuario> aptosLatencia = matchmakingService.emparejar(candidatosMixtos, scrimmage);
-        System.out.println("  Entraron: " + aptosLatencia.size()
-                           + " | Excluidos: " + (candidatosMixtos.size() - aptosLatencia.size()));
-        System.out.println("  noApto incluido: " + aptosLatencia.contains(noApto));
-
-        separador("FIN DEL DEMO");
+        sc.close();
+        System.out.println("Hasta la proxima!");
     }
 
-    private static void separador(String titulo) {
+    // ── Inicializacion de infraestructura ─────────────────────────────────────
+    static void inicializarInfraestructura() {
+        DevNotifierFactory    factory     = new DevNotifierFactory();
+        NotificacionService   notifSvc    = new NotificacionService(factory);
+        DomainEventBus        eventBus    = new DomainEventBus();
+        NotificacionObserver  observer    = new NotificacionObserver(notifSvc);
+        eventBus.agregarObserver(observer);
+
+        ScrimmageService          scrimmSvc = new ScrimmageService(eventBus);
+        matchmakingService                  = new MatchmakingService(new MatchmakingRangoStrategy());
+        ScrimmageSchedulerService schedSvc  = new ScrimmageSchedulerService(scrimmSvc);
+        gestor                              = new GestorDeAcciones();
+
+        ScrimmageFacade facade = new ScrimmageFacade(
+            scrimmSvc, matchmakingService, notifSvc, schedSvc, gestor
+        );
+        controller = new ScrimmageController(facade);
+    }
+
+    // ── Dataset amplio ────────────────────────────────────────────────────────
+    static void cargarDataset() {
+
+        // Juegos
+        cs2      = new Juego(1L, "CS2");
+        valorant = new Juego(2L, "Valorant");
+
+        // Regiones
+        sudamerica   = new Region(1L, "Sudamerica",   "SA", "sa.escrims.com");
+        norteamerica = new Region(2L, "Norteamerica", "NA", "na.escrims.com");
+
+        // Formatos
+        f1v1 = new FormatoJuego(1L, "1v1", 1, 2);
+        f2v2 = new FormatoJuego(2L, "2v2", 2, 2);
+        f3v3 = new FormatoJuego(3L, "3v3", 3, 2);
+        f5v5 = new FormatoJuego(4L, "5v5", 5, 2);
+
+        // Rangos (MMR)
+        hierro   = new Rango(1L, "Hierro",   0,    499);
+        plata    = new Rango(2L, "Plata",  500,    999);
+        oro      = new Rango(3L, "Oro",   1000,   1999);
+        platino  = new Rango(4L, "Platino", 2000, 2999);
+        diamante = new Rango(5L, "Diamante", 3000, 3999);
+        radiant  = new Rango(6L, "Radiant",  4000, 9999);
+
+        // Roles CS2
+        rifleCS2   = new Rol(1L, "Rifle",   cs2);
+        soporteCS2 = new Rol(2L, "Soporte", cs2);
+        sniperCS2  = new Rol(3L, "Sniper",  cs2);
+
+        // Roles Valorant
+        duelistVal    = new Rol(4L, "Duelist",    valorant);
+        controllerVal = new Rol(5L, "Controller", valorant);
+        initiatorVal  = new Rol(6L, "Initiator",  valorant);
+
+        // ── Usuarios ──────────────────────────────────────────────────────────
+        // 1. Organizador (crea scrimmages)
+        Usuario org = mkUsuario(1L,  "organizador",   "org@escrims.com",   cs2,     platino, 30,  true);
+
+        // 2-7. Jugadores de CS2 (verificados, buena reputacion)
+        Usuario u2  = mkUsuario(2L,  "AlphaWolf",     "alpha@escrims.com", cs2,     oro,     45,  true);
+        Usuario u3  = mkUsuario(3L,  "NightStar",     "night@escrims.com", cs2,     platino, 60,  true);
+        Usuario u4  = mkUsuario(4L,  "ZeroHour",      "zero@escrims.com",  cs2,     oro,     35,  true);
+        Usuario u5  = mkUsuario(5L,  "IceBreaker",    "ice@escrims.com",   cs2,     plata,   80,  true);
+        Usuario u6  = mkUsuario(6L,  "ThunderX",      "thunder@escrims.com",cs2,    oro,     55,  true);
+        Usuario u7  = mkUsuario(7L,  "CrimsonK",      "crimson@escrims.com",cs2,    platino, 40,  true);
+
+        // 8-10. Jugadores de Valorant (verificados, buena reputacion)
+        Usuario u8  = mkUsuario(8L,  "ValoQueen",     "vq@escrims.com",    valorant, platino, 50, true);
+        Usuario u9  = mkUsuario(9L,  "EchoStrike",    "echo@escrims.com",  valorant, diamante,70, true);
+        Usuario u10 = mkUsuario(10L, "ShadowVal",     "shadow@escrims.com",valorant, oro,     45, true);
+
+        // 11. Jugador CS2 con rango Diamante (fuera de rango en scrimmages Plata-Platino)
+        Usuario rankOutlier = mkUsuario(11L, "GodTier",   "god@escrims.com",   cs2, diamante, 40, true);
+
+        // 12. Jugador CS2 con alta latencia (falla filtro de latencia)
+        Usuario lagg = mkUsuario(12L, "LaggingGuy", "lagg@escrims.com",    cs2, oro,   250, true);
+
+        // 13. Jugador CS2 con strikes (TrustFactor MEDIO tras 3 strikes)
+        Usuario tilted = mkUsuario(13L, "TiltedPlayer", "tilted@escrims.com", cs2, oro, 60, true);
+        tilted.getReputacion().registrarStrike();
+        tilted.getReputacion().registrarStrike();
+        tilted.getReputacion().registrarStrike();
+
+        // 14. Jugador con TrustFactor BAJO (4 strikes → excluido por HistorialStrategy)
+        Usuario toxic = mkUsuario(14L, "ToxicUser",  "toxic@escrims.com",  cs2, oro,  60, true);
+        toxic.getReputacion().registrarStrike();
+        toxic.getReputacion().registrarStrike();
+        toxic.getReputacion().registrarStrike();
+        toxic.getReputacion().registrarStrike();
+
+        // 15. Usuario sin verificar (no puede postularse)
+        Usuario ghost = new Usuario(15L, "Ghost", "ghost@escrims.com");
+        ghost.getPerfil().setJuegoPrincipal(cs2);
+        ghost.getPerfil().actualizarRango(cs2, oro);
+        ghost.getPerfil().actualizarLatenciaPromedio(50);
+
+        usuarios.add(org);
+        usuarios.add(u2);
+        usuarios.add(u3);
+        usuarios.add(u4);
+        usuarios.add(u5);
+        usuarios.add(u6);
+        usuarios.add(u7);
+        usuarios.add(u8);
+        usuarios.add(u9);
+        usuarios.add(u10);
+        usuarios.add(rankOutlier);
+        usuarios.add(lagg);
+        usuarios.add(tilted);
+        usuarios.add(toxic);
+        usuarios.add(ghost);
+
+        // ── Scrimmages ────────────────────────────────────────────────────────
+        // Scrim 1: CS2 3v3 SA | Plata-Platino | lat max 100 ms  (6 cupos)
+        Scrimmage s1 = controller.crearScrimmage(
+            6, f3v3, sudamerica, 100,
+            LocalDateTime.now().plusHours(2), 60,
+            cs2, new RangoPermitido(plata, platino), org
+        );
+
+        // Scrim 2: CS2 1v1 SA | Oro-Diamante  | lat max 80 ms   (2 cupos)
+        Scrimmage s2 = controller.crearScrimmage(
+            2, f1v1, sudamerica, 80,
+            LocalDateTime.now().plusHours(3), 30,
+            cs2, new RangoPermitido(oro, diamante), org
+        );
+
+        // Scrim 3: Valorant 2v2 NA | Plata-Diamante | lat max 150 ms (4 cupos)
+        Scrimmage s3 = controller.crearScrimmage(
+            4, f2v2, norteamerica, 150,
+            LocalDateTime.now().plusHours(1), 45,
+            valorant, new RangoPermitido(plata, diamante), org
+        );
+
+        // Scrim 4: CS2 5v5 SA | abierto (Hierro-Radiant) | lat max 200 ms (10 cupos)
+        Scrimmage s4 = controller.crearScrimmage(
+            10, f5v5, sudamerica, 200,
+            LocalDateTime.now().plusHours(4), 90,
+            cs2, new RangoPermitido(hierro, radiant), org
+        );
+
+        scrimmages.add(s1);
+        scrimmages.add(s2);
+        scrimmages.add(s3);
+        scrimmages.add(s4);
+    }
+
+    static Usuario mkUsuario(Long id, String username, String email,
+                              Juego juego, Rango rango, int latencia, boolean verificado) {
+        Usuario u = new Usuario(id, username, email);
+        if (verificado) u.verificarEmail();
+        u.getPerfil().setJuegoPrincipal(juego);
+        u.getPerfil().actualizarRango(juego, rango);
+        u.getPerfil().actualizarLatenciaPromedio(latencia);
+        return u;
+    }
+
+    // ── Menu ──────────────────────────────────────────────────────────────────
+    static void mostrarMenu() {
+        System.out.println("\n" + "-".repeat(52));
+        System.out.println("  MENU ESCRIMS");
+        System.out.println("-".repeat(52));
+        System.out.println("  USUARIOS");
+        System.out.println("   1. Listar usuarios");
+        System.out.println("   2. Ver perfil de usuario");
+        System.out.println("  SCRIMMAGES");
+        System.out.println("   3. Listar scrimmages");
+        System.out.println("   4. Ver detalle de scrimmage");
+        System.out.println("   5. Crear nuevo scrimmage");
+        System.out.println("   6. Postularse a un scrimmage        [STATE]");
+        System.out.println("   7. Confirmar participacion          [STATE]");
+        System.out.println("   8. Iniciar scrimmage                [STATE]");
+        System.out.println("   9. Finalizar scrimmage              [STATE]");
+        System.out.println("  10. Cancelar scrimmage               [STATE]");
+        System.out.println("  MATCHMAKING");
+        System.out.println("  11. Emparejar candidatos             [STRATEGY]");
+        System.out.println("  12. Cambiar estrategia de matchmaking[STRATEGY]");
+        System.out.println("  COMMANDS");
+        System.out.println("  13. Swap de jugadores entre equipos  [COMMAND]");
+        System.out.println("  14. Deshacer ultima accion           [COMMAND]");
+        System.out.println("-".repeat(52));
+        System.out.println("   0. Salir");
+    }
+
+    static boolean ejecutarOpcion(int op, Scanner sc) {
+        try {
+            switch (op) {
+                case 1:  listarUsuarios();              break;
+                case 2:  verPerfil(sc);                 break;
+                case 3:  listarScrimmages();            break;
+                case 4:  verDetalle(sc);                break;
+                case 5:  crearScrimmage(sc);            break;
+                case 6:  postularse(sc);                break;
+                case 7:  confirmar(sc);                 break;
+                case 8:  iniciar(sc);                   break;
+                case 9:  finalizar(sc);                 break;
+                case 10: cancelar(sc);                  break;
+                case 11: emparejar(sc);                 break;
+                case 12: cambiarEstrategia(sc);         break;
+                case 13: swap(sc);                      break;
+                case 14: deshacer(sc);                  break;
+                case 0:  return false;
+                default: System.out.println("Opcion invalida.");
+            }
+        } catch (RuntimeException e) {
+            System.out.println("[ERROR] " + e.getMessage());
+        }
+        return true;
+    }
+
+    // ── Opciones: Usuarios ────────────────────────────────────────────────────
+    static void listarUsuarios() {
+        sep("USUARIOS (" + usuarios.size() + ")");
+        System.out.printf("  %-3s %-15s %-11s %-6s %-10s %-8s %s%n",
+            "#", "Username", "Verificado", "TF", "Rango", "Lat(ms)", "Juego");
+        System.out.println("  " + "-".repeat(65));
+        for (int i = 0; i < usuarios.size(); i++) {
+            Usuario u   = usuarios.get(i);
+            Juego   j   = u.getPerfil().getJuegoPrincipal();
+            Rango   r   = (j != null) ? u.getPerfil().obtenerRango(j) : null;
+            String verif = u.estaVerificado()  ? "SI"  : "NO";
+            String trust = u.getReputacion().getTrustFactor().toString();
+            String rango = (r != null) ? r.getNombre() : "-";
+            String juego = (j != null) ? j.getNombre()  : "-";
+            System.out.printf("  %-3d %-15s %-11s %-6s %-10s %-8d %s%n",
+                i + 1, u.getUsername(), verif, trust, rango,
+                u.getPerfil().getLatenciaPromedio(), juego);
+        }
+    }
+
+    static void verPerfil(Scanner sc) {
+        listarUsuarios();
+        Usuario u = seleccionarUsuario(sc);
+        if (u == null) return;
+        sep("PERFIL — " + u.getUsername());
+        System.out.println("  Email:       " + u.getEmail());
+        System.out.println("  Verificado:  " + u.estaVerificado());
+        System.out.println("  TrustFactor: " + u.getReputacion().getTrustFactor());
+        System.out.println("  Strikes:     " + u.getReputacion().getStrikes());
+        System.out.println("  Cooldown:    " + u.getReputacion().tieneCooldown());
+        System.out.println("  Puede postularse: " + u.puedePostularse());
+        Juego j = u.getPerfil().getJuegoPrincipal();
+        if (j != null) {
+            Rango r = u.getPerfil().obtenerRango(j);
+            System.out.println("  Juego:       " + j.getNombre());
+            System.out.println("  Rango:       " + (r != null
+                ? r.getNombre() + "  [MMR " + r.getValorMMRMin() + " - " + r.getValorMMRMax() + "]"
+                : "-"));
+        }
+        System.out.println("  Latencia:    " + u.getPerfil().getLatenciaPromedio() + " ms");
+    }
+
+    // ── Opciones: Scrimmages ──────────────────────────────────────────────────
+    static void listarScrimmages() {
+        sep("SCRIMMAGES (" + scrimmages.size() + ")");
+        System.out.printf("  %-3s %-4s %-10s %-5s %-14s %-18s %s%n",
+            "#", "ID", "Juego", "Fmt", "Region", "Estado", "Jugadores");
+        System.out.println("  " + "-".repeat(70));
+        for (int i = 0; i < scrimmages.size(); i++) {
+            Scrimmage s = scrimmages.get(i);
+            System.out.printf("  %-3d %-4d %-10s %-5s %-14s %-18s %d/%d%n",
+                i + 1, s.getId(),
+                s.getJuego().getNombre(),
+                s.getFormato().getNombre(),
+                s.getRegion().getNombre(),
+                s.obtenerEstado().obtenerNombre(),
+                s.obtenerCantidadJugadores(), s.getCupos());
+        }
+    }
+
+    static void verDetalle(Scanner sc) {
+        listarScrimmages();
+        Scrimmage s = seleccionarScrimmage(sc);
+        if (s == null) return;
+        sep("DETALLE — Scrimmage #" + s.getId());
+        System.out.println("  Juego:        " + s.getJuego().getNombre());
+        System.out.println("  Formato:      " + s.getFormato().getNombre());
+        System.out.println("  Region:       " + s.getRegion().getNombre());
+        System.out.println("  Estado:       " + s.obtenerEstado().obtenerNombre());
+        System.out.println("  Jugadores:    " + s.obtenerCantidadJugadores() + " / " + s.getCupos());
+        System.out.println("  Latencia max: " + s.getLatenciaMax() + " ms");
+        System.out.println("  Rango min:    " + s.getRangoPermitido().getRangoMin().getNombre()
+            + " [MMR " + s.getRangoPermitido().getRangoMin().getValorMMRMin()
+            + " - " + s.getRangoPermitido().getRangoMin().getValorMMRMax() + "]");
+        System.out.println("  Rango max:    " + s.getRangoPermitido().getRangoMax().getNombre()
+            + " [MMR " + s.getRangoPermitido().getRangoMax().getValorMMRMin()
+            + " - " + s.getRangoPermitido().getRangoMax().getValorMMRMax() + "]");
+        System.out.println("  Creador:      " + s.getCreador().getUsername());
+        System.out.println("  Fecha/Hora:   " + s.getFechaHora());
+        if (!s.getEquipos().isEmpty()) {
+            System.out.println("  Equipos:");
+            for (Equipo e : s.getEquipos()) {
+                List<Usuario> jug = e.obtenerJugadores();
+                System.out.println("    " + e.getNombre() + " (" + jug.size()
+                    + "/" + e.getCapacidadMaxima() + "): "
+                    + (jug.isEmpty() ? "(vacio)" : jug.toString()));
+            }
+        }
+    }
+
+    static void crearScrimmage(Scanner sc) {
+        sep("CREAR SCRIMMAGE");
+
+        System.out.println("  Juego:   1=CS2   2=Valorant");
+        Juego juego = leerInt(sc, "  -> ") == 2 ? valorant : cs2;
+
+        System.out.println("  Region:  1=Sudamerica   2=Norteamerica");
+        Region region = leerInt(sc, "  -> ") == 2 ? norteamerica : sudamerica;
+
+        System.out.println("  Formato: 1=1v1   2=2v2   3=3v3   4=5v5");
+        FormatoJuego formato;
+        switch (leerInt(sc, "  -> ")) {
+            case 2:  formato = f2v2; break;
+            case 3:  formato = f3v3; break;
+            case 4:  formato = f5v5; break;
+            default: formato = f1v1; break;
+        }
+
+        System.out.println("  Rango minimo: 1=Hierro  2=Plata  3=Oro  4=Platino  5=Diamante  6=Radiant");
+        Rango rMin = elegirRango(leerInt(sc, "  -> "));
+        System.out.println("  Rango maximo: 1=Hierro  2=Plata  3=Oro  4=Platino  5=Diamante  6=Radiant");
+        Rango rMax = elegirRango(leerInt(sc, "  -> "));
+
+        int latMax    = leerInt(sc, "  Latencia maxima (ms): ");
+        int duracion  = leerInt(sc, "  Duracion (minutos):   ");
+
+        listarUsuarios();
+        Usuario org = seleccionarUsuario(sc);
+        if (org == null) return;
+
+        Scrimmage nuevo = controller.crearScrimmage(
+            formato.calcularCuposTotales(), formato, region, latMax,
+            LocalDateTime.now().plusHours(2), duracion,
+            juego, new RangoPermitido(rMin, rMax), org
+        );
+        scrimmages.add(nuevo);
+        System.out.println("Scrimmage #" + nuevo.getId() + " creado  [" + nuevo.obtenerEstado().obtenerNombre() + "]");
+    }
+
+    // ── Opciones: Ciclo de vida ───────────────────────────────────────────────
+    static void postularse(Scanner sc) {
+        listarScrimmages();
+        Scrimmage s = seleccionarScrimmage(sc);
+        if (s == null) return;
+
+        listarUsuarios();
+        Usuario u = seleccionarUsuario(sc);
+        if (u == null) return;
+
+        boolean esCS2 = s.getJuego().getId().equals(cs2.getId());
+        System.out.println("  Rol: 1=" + (esCS2 ? "Rifle" : "Duelist")
+            + "   2=" + (esCS2 ? "Soporte" : "Controller")
+            + "   3=" + (esCS2 ? "Sniper"  : "Initiator"));
+        Rol rol;
+        switch (leerInt(sc, "  -> ")) {
+            case 2:  rol = esCS2 ? soporteCS2 : controllerVal; break;
+            case 3:  rol = esCS2 ? sniperCS2  : initiatorVal;  break;
+            default: rol = esCS2 ? rifleCS2   : duelistVal;    break;
+        }
+
+        controller.postularse(s.getId(), u, rol);
+        System.out.println("Estado: " + s.obtenerEstado().obtenerNombre()
+            + "  |  Jugadores: " + s.obtenerCantidadJugadores() + "/" + s.getCupos());
+    }
+
+    static void confirmar(Scanner sc) {
+        listarScrimmages();
+        Scrimmage s = seleccionarScrimmage(sc);
+        if (s == null) return;
+
+        listarUsuarios();
+        Usuario u = seleccionarUsuario(sc);
+        if (u == null) return;
+
+        controller.confirmarParticipacion(s.getId(), u);
+        System.out.println("Estado: " + s.obtenerEstado().obtenerNombre());
+    }
+
+    static void iniciar(Scanner sc) {
+        listarScrimmages();
+        Scrimmage s = seleccionarScrimmage(sc);
+        if (s == null) return;
+        controller.iniciarScrimmage(s.getId());
+        System.out.println("Estado: " + s.obtenerEstado().obtenerNombre());
+    }
+
+    static void finalizar(Scanner sc) {
+        listarScrimmages();
+        Scrimmage s = seleccionarScrimmage(sc);
+        if (s == null) return;
+        controller.finalizarScrimmage(s.getId());
+        System.out.println("Estado: " + s.obtenerEstado().obtenerNombre());
+    }
+
+    static void cancelar(Scanner sc) {
+        listarScrimmages();
+        Scrimmage s = seleccionarScrimmage(sc);
+        if (s == null) return;
+        System.out.println("  (Debe ser el creador: " + s.getCreador().getUsername() + ")");
+        listarUsuarios();
+        Usuario u = seleccionarUsuario(sc);
+        if (u == null) return;
+        controller.cancelarScrimmage(s.getId(), u);
+        System.out.println("Estado: " + s.obtenerEstado().obtenerNombre());
+    }
+
+    // ── Opciones: Matchmaking ─────────────────────────────────────────────────
+    static void emparejar(Scanner sc) {
+        listarScrimmages();
+        Scrimmage s = seleccionarScrimmage(sc);
+        if (s == null) return;
+
+        System.out.println("  Candidatos disponibles: todos los usuarios (" + usuarios.size() + ")");
+        List<Usuario> candidatos = new ArrayList<Usuario>(usuarios);
+        List<Usuario> aptos = matchmakingService.emparejar(candidatos, s);
+
+        System.out.println();
+        System.out.println("  APTOS: " + aptos.size() + " / " + candidatos.size());
+        for (Usuario u : aptos) {
+            Rango r = u.getPerfil().obtenerRango(s.getJuego());
+            System.out.println("    + " + u.getUsername()
+                + "  rango=" + (r != null ? r.getNombre() : "-")
+                + "  lat=" + u.getPerfil().getLatenciaPromedio() + "ms"
+                + "  TF=" + u.getReputacion().getTrustFactor());
+        }
+        List<Usuario> excluidos = new ArrayList<Usuario>(candidatos);
+        excluidos.removeAll(aptos);
+        if (!excluidos.isEmpty()) {
+            System.out.println("  EXCLUIDOS: " + excluidos.size());
+            for (Usuario u : excluidos) {
+                Rango r = u.getPerfil().obtenerRango(s.getJuego());
+                System.out.println("    - " + u.getUsername()
+                    + "  rango=" + (r != null ? r.getNombre() : "-")
+                    + "  lat=" + u.getPerfil().getLatenciaPromedio() + "ms"
+                    + "  TF=" + u.getReputacion().getTrustFactor()
+                    + "  verif=" + u.estaVerificado());
+            }
+        }
+    }
+
+    static void cambiarEstrategia(Scanner sc) {
+        System.out.println("  1=Rango   2=Latencia   3=Historial");
+        MatchmakingStrategy nueva;
+        switch (leerInt(sc, "  -> ")) {
+            case 2:  nueva = new MatchmakingLatenciaStrategy();  break;
+            case 3:  nueva = new MatchmakingHistorialStrategy(); break;
+            default: nueva = new MatchmakingRangoStrategy();     break;
+        }
+        matchmakingService.cambiarEstrategia(nueva);
+    }
+
+    // ── Opciones: Commands ────────────────────────────────────────────────────
+    static void swap(Scanner sc) {
+        listarScrimmages();
+        Scrimmage s = seleccionarScrimmage(sc);
+        if (s == null) return;
+
+        List<Equipo> equipos = s.getEquipos();
+        if (equipos.size() < 2) {
+            System.out.println("El scrimmage no tiene 2 equipos formados.");
+            return;
+        }
+
+        Equipo eA = equipos.get(0);
+        Equipo eR = equipos.get(1);
+        List<Usuario> jugA = eA.obtenerJugadores();
+        List<Usuario> jugR = eR.obtenerJugadores();
+
+        if (jugA.isEmpty() || jugR.isEmpty()) {
+            System.out.println("Uno de los equipos esta vacio.");
+            return;
+        }
+
+        System.out.println("  " + eA.getNombre() + ":");
+        for (int i = 0; i < jugA.size(); i++) {
+            System.out.println("    " + (i + 1) + ". " + jugA.get(i).getUsername());
+        }
+        int idxA = leerInt(sc, "  Jugador de " + eA.getNombre() + " (num): ") - 1;
+
+        System.out.println("  " + eR.getNombre() + ":");
+        for (int i = 0; i < jugR.size(); i++) {
+            System.out.println("    " + (i + 1) + ". " + jugR.get(i).getUsername());
+        }
+        int idxR = leerInt(sc, "  Jugador de " + eR.getNombre() + " (num): ") - 1;
+
+        if (idxA < 0 || idxA >= jugA.size() || idxR < 0 || idxR >= jugR.size()) {
+            System.out.println("Indice invalido.");
+            return;
+        }
+
+        SwapJugadoresCommand swap = new SwapJugadoresCommand(
+            jugA.get(idxA), jugR.get(idxR), eA, eR
+        );
+        controller.ejecutarAccion(swap, s);
+
+        System.out.println("Despues del swap:");
+        System.out.println("  " + eA.getNombre() + ": " + eA.obtenerJugadores());
+        System.out.println("  " + eR.getNombre() + ": " + eR.obtenerJugadores());
+    }
+
+    static void deshacer(Scanner sc) {
+        if (!gestor.puedeDeshacer()) {
+            System.out.println("No hay acciones para deshacer.");
+            return;
+        }
+        listarScrimmages();
+        Scrimmage s = seleccionarScrimmage(sc);
+        if (s == null) return;
+        controller.deshacerAccion(s);
+        System.out.println("Accion deshecha.");
+        for (Equipo e : s.getEquipos()) {
+            System.out.println("  " + e.getNombre() + ": " + e.obtenerJugadores());
+        }
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+    static Usuario seleccionarUsuario(Scanner sc) {
+        int idx = leerInt(sc, "  Seleccionar usuario (#): ") - 1;
+        if (idx < 0 || idx >= usuarios.size()) {
+            System.out.println("Indice invalido.");
+            return null;
+        }
+        return usuarios.get(idx);
+    }
+
+    static Scrimmage seleccionarScrimmage(Scanner sc) {
+        int idx = leerInt(sc, "  Seleccionar scrimmage (#): ") - 1;
+        if (idx < 0 || idx >= scrimmages.size()) {
+            System.out.println("Indice invalido.");
+            return null;
+        }
+        return scrimmages.get(idx);
+    }
+
+    static Rango elegirRango(int op) {
+        switch (op) {
+            case 2:  return plata;
+            case 3:  return oro;
+            case 4:  return platino;
+            case 5:  return diamante;
+            case 6:  return radiant;
+            default: return hierro;
+        }
+    }
+
+    static int leerInt(Scanner sc, String prompt) {
+        System.out.print(prompt);
+        while (!sc.hasNextInt()) {
+            sc.next();
+            System.out.print(prompt);
+        }
+        int v = sc.nextInt();
+        sc.nextLine();
+        return v;
+    }
+
+    static void sep(String titulo) {
         System.out.println("\n" + "=".repeat(60));
         System.out.println("  " + titulo);
         System.out.println("=".repeat(60));
