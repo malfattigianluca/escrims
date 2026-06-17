@@ -2,8 +2,8 @@ package escrims.notification;
 
 import escrims.domain.AlertaScrimmage;
 import escrims.domain.Scrimmage;
+import escrims.domain.event.CambioEstadoEvent;
 import escrims.domain.event.DomainEvent;
-import escrims.domain.event.NuevoScrimmageEvent;
 import escrims.domain.event.ScrimmageObserver;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,12 +31,20 @@ public class AlertaScrimmageObserver implements ScrimmageObserver {
 
     @Override
     public void actualizar(DomainEvent event) {
-        if (!(event instanceof NuevoScrimmageEvent)) return;
-        Scrimmage scrimmage = event.obtenerScrimmage();
+        if (!(event instanceof CambioEstadoEvent)) return;
+        CambioEstadoEvent cambio = (CambioEstadoEvent) event;
+        // Solo nos interesan los eventos de creacion: estadoAnterior vacio → nuevo scrimmage
+        if (!cambio.getEstadoAnterior().isEmpty()) return;
+        Scrimmage scrimmage = cambio.obtenerScrimmage();
         for (AlertaScrimmage alerta : alertas) {
             if (alerta.debeNotificar(scrimmage)) {
                 System.out.println("[ALERTA] ¡Match! → " + alerta.getUsuario().getUsername()
-                    + ": " + event.construirMensaje());
+                    + ": Nuevo scrimmage #" + scrimmage.getId()
+                    + " | " + scrimmage.getJuego().getNombre()
+                    + " " + scrimmage.getFormato().getNombre()
+                    + " | " + scrimmage.getRegion().getNombre()
+                    + " | Rango: " + scrimmage.getRangoPermitido().getRangoMin().getNombre()
+                    + "-" + scrimmage.getRangoPermitido().getRangoMax().getNombre());
             }
         }
     }

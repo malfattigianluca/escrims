@@ -20,11 +20,15 @@ public class DomainEventBus implements IEventPublisher {
         observers.remove(observer);
     }
 
-    @Override
-    public void publicar(DomainEvent event) {
+    public void notificar(DomainEvent event) {
         System.out.println("[OBSERVER] Publicando evento: " + event.construirMensaje());
         for (ScrimmageObserver observer : observers) {
             observer.actualizar(event);
         }
+    }
+
+    @Override
+    public void publicar(DomainEvent event) {
+        notificar(event);
     }
 }

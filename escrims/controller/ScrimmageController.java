@@ -1,11 +1,9 @@
 package escrims.controller;
 
-import escrims.domain.Estadistica;
 import escrims.domain.FormatoJuego;
 import escrims.domain.Juego;
 import escrims.domain.RangoPermitido;
 import escrims.domain.Region;
-import escrims.domain.ReporteConducta;
 import escrims.domain.Rol;
 import escrims.domain.Scrimmage;
 import escrims.domain.Usuario;
@@ -65,17 +63,5 @@ public class ScrimmageController {
 
     public void iniciarScrimmagesProgramados() {
         scrimmageFacade.iniciarScrimmagesProgramados();
-    }
-
-    public ReporteConducta reportar(Long scrimmageId, Usuario reportante, Usuario reportado) {
-        return scrimmageFacade.reportar(scrimmageId, reportante, reportado);
-    }
-
-    public List<ReporteConducta> obtenerReportes() {
-        return scrimmageFacade.obtenerReportes();
-    }
-
-    public List<Estadistica> obtenerEstadisticas(Long scrimmageId) {
-        return scrimmageFacade.obtenerEstadisticas(scrimmageId);
     }
 }

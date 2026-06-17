@@ -1,11 +1,9 @@
 package escrims.service;
 
-import escrims.domain.Estadistica;
 import escrims.domain.FormatoJuego;
 import escrims.domain.Juego;
 import escrims.domain.RangoPermitido;
 import escrims.domain.Region;
-import escrims.domain.ReporteConducta;
 import escrims.domain.Rol;
 import escrims.domain.Scrimmage;
 import escrims.domain.Usuario;
@@ -29,8 +27,4 @@ public interface IScrimmageService {
     void cancelar(Long scrimmageId, Usuario organizador);
     void iniciar(Long scrimmageId);
     void finalizar(Long scrimmageId);
-
-    ReporteConducta      reportar(Long scrimmageId, Usuario reportante, Usuario reportado);
-    List<ReporteConducta> obtenerReportes();
-    List<Estadistica>    obtenerEstadisticas(Long scrimmageId);
 }
