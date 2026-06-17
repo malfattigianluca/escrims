@@ -6,3 +6,6 @@ out/
 .idea/dictionaries/
 .idea/shelf/
 .idea/.gitignore
+
+# Credenciales locales — nunca subir al repo
+notificaciones.properties

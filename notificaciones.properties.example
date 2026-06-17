@@ -1,5 +1,7 @@
 # ============================================================
 # Configuracion de canales de notificacion (modo PROD)
+# Copiar este archivo como notificaciones.properties y completar
+# con los valores reales. NO subir notificaciones.properties al repo.
 # ============================================================
 
 # EMAIL — Gmail con App Password
