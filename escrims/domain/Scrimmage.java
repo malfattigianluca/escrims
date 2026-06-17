@@ -144,6 +144,13 @@ public class Scrimmage {
         return todos;
     }
 
+    public boolean estaInscrito(Usuario usuario) {
+        for (Usuario j : obtenerTodosLosJugadores()) {
+            if (j.getId().equals(usuario.getId())) return true;
+        }
+        return false;
+    }
+
     // ── Mutaciones de listas ───────────────────────────────────────────────────
 
     public void agregarPostulacion(Postulacion postulacion) {

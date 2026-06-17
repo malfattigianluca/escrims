@@ -17,6 +17,11 @@ public class BuscandoJugadoresState extends AbstractScrimmageState {
 
     @Override
     public void postular(Scrimmage scrimmage, Usuario usuario, Rol rol) {
+        if (scrimmage.estaInscrito(usuario)) {
+            throw new RuntimeException("El usuario " + usuario.getUsername()
+                + " ya está inscrito en el scrimmage #" + scrimmage.getId());
+        }
+
         // Crear y registrar la postulacion
         long idPost = scrimmage.getPostulaciones().size() + 1;
         Postulacion postulacion = new Postulacion(Long.valueOf(idPost), usuario, scrimmage, rol);
